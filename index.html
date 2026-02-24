@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>AI Website Builder</title>
+<script src="https://cdn.tailwindcss.com"></script>
+</head>
+
+<body class="bg-gray-100">
+
+<style>
+body {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+</style>
+
+<div class="flex flex-1 overflow-hidden">
+
+  <!-- SIDEBAR -->
+  <aside class="w-64 bg-white border-r flex flex-col">
+
+    <!-- Top -->
+    <div class="p-4 border-b">
+      <button onclick="createProject()" 
+        class="w-full bg-blue-600 hover:bg-blue-700 text-white py-2 rounded-lg">
+        + New Project
+      </button>
+    </div>
+
+    <!-- Project List -->
+    <div id="projectList" class="flex-1 overflow-y-auto p-2 space-y-2"></div>
+
+    <!-- Bottom -->
+    <div class="p-4 border-t">
+      <button onclick="openSettings()" 
+        class="w-full text-gray-600 hover:text-black text-xl">
+        ⚙️
+      </button>
+    </div>
+  </aside>
+
+  <!-- MAIN -->
+  <div class="flex flex-col flex-1 overflow-hidden">
+
+    <!-- HEADER -->
+    <header class="bg-white border-b p-3 flex items-center justify-between">
+
+      <div class="flex items-center space-x-2">
+        <span class="text-red-500">●</span>
+        <span class="text-yellow-500">●</span>
+        <span class="text-green-500">●</span>
+      </div>
+
+      <div class="space-x-2">
+        <button onclick="setView('preview')" 
+          class="px-3 py-1 bg-gray-200 rounded">Preview</button>
+        <button onclick="setView('code')" 
+          class="px-3 py-1 bg-gray-200 rounded">Code</button>
+        <button onclick="downloadCode()" 
+          class="px-3 py-1 bg-green-500 text-white rounded">
+          Download
+        </button>
+      </div>
+
+    </header>
+
+    <!-- CONTENT -->
+    <main class="flex-1 overflow-hidden">
+      <iframe id="previewFrame" class="w-full h-full bg-white"></iframe>
+      <textarea id="codeView" 
+        class="w-full h-full hidden p-4 font-mono text-sm bg-gray-900 text-green-400"></textarea>
+    </main>
+
+    <!-- FOOTER -->
+    <footer class="border-t bg-white p-3 flex space-x-2 flex-shrink-0">
+      <textarea id="userInput" rows="2"
+        class="flex-1 border rounded p-2 resize-none"
+        placeholder="Describe your website..."></textarea>
+      <button onclick="sendMessage()" 
+        class="bg-blue-600 hover:bg-blue-700 text-white px-4 rounded">
+        Send
+      </button>
+    </footer>
+
+  </div>
+</div>
+
+<!-- SETTINGS MODAL -->
+<div id="settingsModal" 
+  class="fixed inset-0 bg-black/50 hidden items-center justify-center">
+
+  <div class="bg-white p-6 rounded-lg w-96 space-y-4">
+    <h2 class="text-lg font-semibold">Settings</h2>
+
+    <input id="apiUrl" class="w-full border p-2 rounded"
+      placeholder="API URL" />
+
+    <input id="apiKey" type="password"
+      class="w-full border p-2 rounded"
+      placeholder="API Key" />
+
+    <input id="modelId"
+      class="w-full border p-2 rounded"
+      placeholder="Model ID" />
+
+    <div class="flex justify-end space-x-2">
+      <button onclick="closeSettings()" 
+        class="px-4 py-2 bg-gray-300 rounded">Cancel</button>
+      <button onclick="saveSettings()" 
+        class="px-4 py-2 bg-blue-600 text-white rounded">Save</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ===============================
+   CONFIG
+=================================*/
+
+const SYSTEM_PROMPT =
+"You are a web developer. Output ONLY raw HTML code. No markdown. No explanations.";
+
+let API_URL = "https://openrouter.ai/api/v1/chat/completions";
+let API_KEY = "";
+let MODEL_ID = "deepseek/deepseek-r1:free";
+
+let currentProject = null;
+let projects = JSON.parse(localStorage.getItem("ai_projects") || "{}");
+
+/* ===============================
+   INIT
+=================================*/
+
+function init() {
+  loadSettings();
+  renderProjects();
+}
+
+window.onload = init;
+
+/* ===============================
+   PROJECTS
+=================================*/
+
+function createProject() {
+  const id = "project_" + Date.now();
+  projects[id] = { name: "Untitled Project", code: "" };
+  currentProject = id;
+  saveProjects();
+  renderProjects();
+  loadProject(id);
+}
+
+function renderProjects() {
+  const list = document.getElementById("projectList");
+  list.innerHTML = "";
+
+  for (let id in projects) {
+    const btn = document.createElement("button");
+    btn.className = "w-full text-left p-2 rounded hover:bg-gray-100";
+    btn.innerText = projects[id].name;
+    btn.onclick = () => loadProject(id);
+    list.appendChild(btn);
+  }
+}
+
+function loadProject(id) {
+  currentProject = id;
+  const code = projects[id].code || "";
+  updateCode(code);
+}
+
+function saveProjects() {
+  localStorage.setItem("ai_projects", JSON.stringify(projects));
+}
+
+/* ===============================
+   VIEW
+=================================*/
+
+function setView(type) {
+  const preview = document.getElementById("previewFrame");
+  const code = document.getElementById("codeView");
+
+  if (type === "preview") {
+    preview.classList.remove("hidden");
+    code.classList.add("hidden");
+  } else {
+    preview.classList.add("hidden");
+    code.classList.remove("hidden");
+  }
+}
+
+/* ===============================
+   SETTINGS
+=================================*/
+
+function openSettings() {
+  document.getElementById("settingsModal").classList.remove("hidden");
+  document.getElementById("settingsModal").classList.add("flex");
+}
+
+function closeSettings() {
+  document.getElementById("settingsModal").classList.add("hidden");
+}
+
+function saveSettings() {
+  API_URL = document.getElementById("apiUrl").value;
+  API_KEY = document.getElementById("apiKey").value;
+  MODEL_ID = document.getElementById("modelId").value;
+
+  localStorage.setItem("ai_settings", JSON.stringify({
+    API_URL, API_KEY, MODEL_ID
+  }));
+
+  closeSettings();
+}
+
+function loadSettings() {
+  const settings = JSON.parse(localStorage.getItem("ai_settings") || "{}");
+
+  API_URL = settings.API_URL || "https://openrouter.ai/api/v1/chat/completions";
+  API_KEY = settings.API_KEY || "";
+  MODEL_ID = settings.MODEL_ID || "deepseek/deepseek-r1:free";
+
+  document.getElementById("apiUrl").value = API_URL;
+  document.getElementById("apiKey").value = API_KEY;
+  document.getElementById("modelId").value = MODEL_ID;
+}
+
+/* ===============================
+   AI REQUEST
+=================================*/
+
+async function sendMessage() {
+  if (!currentProject) createProject();
+
+  const input = document.getElementById("userInput").value.trim();
+  if (!input) return;
+
+  document.getElementById("userInput").value = "";
+
+  const response = await fetch(API_URL, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "Authorization": "Bearer " + API_KEY,
+      "HTTP-Referer": window.location.origin,
+      "X-Title": "AI Website Builder"
+    },
+    body: JSON.stringify({
+      model: MODEL_ID,
+      messages: [
+        { role: "system", content: SYSTEM_PROMPT },
+        { role: "user", content: input }
+      ]
+    })
+  });
+
+  /* ===== ANTI-CRASH JSON LOGIC ===== */
+  const text = await response.text();
+
+  if (!response.ok) {
+    alert("API Error: " + text);
+    return;
+  }
+
+  const data = JSON.parse(text);
+
+  const html = data.choices?.[0]?.message?.content || "";
+
+  projects[currentProject].code = html;
+  saveProjects();
+  updateCode(html);
+}
+
+/* ===============================
+   CODE HANDLING
+=================================*/
+
+function updateCode(html) {
+  const iframe = document.getElementById("previewFrame");
+  const textarea = document.getElementById("codeView");
+
+  iframe.srcdoc = html;
+  textarea.value = html;
+}
+
+function downloadCode() {
+  if (!currentProject) return;
+
+  const blob = new Blob(
+    [projects[currentProject].code],
+    { type: "text/html" }
+  );
+
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "index.html";
+  a.click();
+}
+</script>
+
+</body>
+</html>
